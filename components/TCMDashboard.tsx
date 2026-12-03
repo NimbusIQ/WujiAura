@@ -31,7 +31,8 @@ import {
   Radio,
   Sliders,
   Eye,
-  FileText
+  FileText,
+  Thermometer
 } from 'lucide-react';
 import { 
   getTCMResponse, 
@@ -41,7 +42,8 @@ import {
   generateHealthVideo,
   transcribeAudio,
   VisualOptions,
-  GroundingSource
+  GroundingSource,
+  MvpTemperatureScanResult
 } from '../services/gemini';
 import { runTCMAgentAnalysis } from '../services/tcmAgent';
 import { TCMVisualizer } from './TCMVisualizer';
@@ -58,6 +60,8 @@ import { VoiceHealthJournal } from './VoiceHealthJournal';
 import { TCMCameraDiagnostic } from './TCMCameraDiagnostic';
 import { MultiAgentIntegrationHub } from './MultiAgentIntegrationHub';
 import { NotebookGroundingStudio } from './NotebookGroundingStudio';
+import { MvpFaceTempScan } from './MvpFaceTempScan';
+import { AiCapabilitiesHub } from './AiCapabilitiesHub';
 import WellnessCore from '../services/wellnessCoreService';
 
 const STORAGE_KEY = 'auralens_tcm_holo_v7';
@@ -71,7 +75,6 @@ export const TCMDashboard: React.FC = () => {
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [videoPreview, setVideoPreview] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
-  const [hasVeoKey, setHasVeoKey] = useState(false);
   const [generatingVisuals, setGeneratingVisuals] = useState(false);
   const [prescribedImage, setPrescribedImage] = useState<string | null>(null);
   const [prescribedVideo, setPrescribedVideo] = useState<string | null>(null);
@@ -86,12 +89,15 @@ export const TCMDashboard: React.FC = () => {
   const [isTranscribing, setIsTranscribing] = useState(false);
   
   // Navigation & View State
-  const [activeNavTab, setActiveNavTab] = useState<'all' | 'concierge' | 'diagnostics' | 'tongue' | 'pulse' | 'clock' | 'report' | 'camera' | 'voice' | 'notebook' | 'agents'>('all');
+  const [activeNavTab, setActiveNavTab] = useState<'all' | 'mvp' | 'concierge' | 'diagnostics' | 'tongue' | 'pulse' | 'clock' | 'report' | 'ai-studio' | 'camera' | 'voice' | 'notebook' | 'agents'>('all');
   const [isDeterministic, setIsDeterministic] = useState(false);
   const [masteryMode, setMasteryMode] = useState<'YU' | 'WUJI'>('YU');
   const [visualizerView, setVisualizerView] = useState<'HOLOGRAPHIC' | 'DATA' | 'WUXING'>('HOLOGRAPHIC');
   const [enableGoogleSearch, setEnableGoogleSearch] = useState(true);
   const [notebookGroundingSources, setNotebookGroundingSources] = useState<string[]>([]);
+  const [syncedElement, setSyncedElement] = useState<string>('Wood');
+  const [syncedOrgan, setSyncedOrgan] = useState<string>('Liver');
+  const [syncedPulseId, setSyncedPulseId] = useState<string>('xian');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -99,14 +105,6 @@ export const TCMDashboard: React.FC = () => {
   const audioChunksRef = useRef<Blob[]>([]);
 
   useEffect(() => {
-    const checkKey = async () => {
-      if ((window as any).aistudio?.hasSelectedApiKey) {
-        const hasKey = await (window as any).aistudio.hasSelectedApiKey();
-        setHasVeoKey(hasKey);
-      }
-    };
-    checkKey();
-    
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       try {
@@ -202,13 +200,13 @@ export const TCMDashboard: React.FC = () => {
           }
         });
       } else {
-        // Dual Grounding Path (NotebookLM context + Google Web Search LLM)
+        // Dual Grounding Path (NotebookLM context + Google Web Search LLM via /api/gemini/*)
         const response = await WellnessCore.generateHealthInsights({
           symptoms: txt,
           facialAnalysis: img ? { biomarkers: ["detected tension"], energy: "high" } : undefined,
           imageFile: img,
           videoFile: file,
-          season: 'Spring',
+          season: 'Autumn',
           notebookSources: notebookGroundingSources,
           enableSearchGrounding: enableGoogleSearch
         }, masteryMode);
@@ -223,21 +221,17 @@ export const TCMDashboard: React.FC = () => {
         
         if (response) {
           setPatternData(response);
-          if (response.visualPrompts) {
-            handleGenerateVisuals(response.visualPrompts);
-          } else {
-            handleGenerateVisuals({ imagePrompt: response.summary.slice(0, 400) });
+          if (response.visualPrompts?.imagePrompt) {
+            handleGenerateVisuals({ imagePrompt: response.visualPrompts.imagePrompt });
           }
         }
       }
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
       setMessages(prev => [...prev, {
         role: 'ai',
-        text: `Dr. Yu has analyzed your inquiry. The body urgently requires pure water hydration, physical restorative rest, and a positive dietary congee routine. Certified cooling ingredients are stocked at The Rod T organic wellness counter.`,
-        sources: [
-          { uri: 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6433550/', title: 'Integrative TCM Clinical Evidence' }
-        ]
+        text: `Unable to reach the clinical AI service: ${e?.message || 'Unknown error'}. Verify your GEMINI_API_KEY in Settings > Secrets and try again.`,
+        sources: []
       }]);
     } finally {
       setIsTyping(false);
@@ -296,12 +290,12 @@ export const TCMDashboard: React.FC = () => {
         const img = await generateHealthImage(prompts.imagePrompt, visualOptions);
         setPrescribedImage(img);
       }
-      if (prompts.videoPrompt && hasVeoKey) {
+      if (prompts.videoPrompt) {
         const vid = await generateHealthVideo(prompts.videoPrompt, { ...visualOptions, aspectRatio: '16:9' });
         setPrescribedVideo(vid);
       }
     } catch (e) {
-      console.error("Visual generation clouded", e);
+      console.error("Visual synthesis failed:", e);
     } finally {
       setGeneratingVisuals(false);
     }
@@ -427,7 +421,7 @@ export const TCMDashboard: React.FC = () => {
         </span>
         <button
           onClick={() => setActiveNavTab('all')}
-          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all flex items-center gap-1.5 ${
             activeNavTab === 'all'
               ? 'bg-gradient-to-r from-cyan-600 to-teal-600 text-white shadow-sm shadow-cyan-600/30 border border-cyan-400/40'
               : 'bg-[#061e27]/60 hover:bg-cyan-950/60 text-slate-300 border border-cyan-500/20'
@@ -437,8 +431,30 @@ export const TCMDashboard: React.FC = () => {
           Full Command Stage
         </button>
         <button
+          onClick={() => setActiveNavTab('mvp')}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all flex items-center gap-1.5 ${
+            activeNavTab === 'mvp'
+              ? 'bg-gradient-to-r from-emerald-600 to-cyan-600 text-white shadow-sm border border-emerald-300/50'
+              : 'bg-[#061e27]/60 hover:bg-cyan-950/60 text-emerald-200 border border-emerald-500/30'
+          }`}
+        >
+          <Thermometer className="w-3.5 h-3.5" />
+          MVP: Temperature Face Scan
+        </button>
+        <button
+          onClick={() => setActiveNavTab('ai-studio')}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all flex items-center gap-1.5 ${
+            activeNavTab === 'ai-studio'
+              ? 'bg-gradient-to-r from-cyan-600 to-teal-600 text-white shadow-sm shadow-cyan-600/30 border border-cyan-400/40'
+              : 'bg-[#061e27]/60 hover:bg-cyan-950/60 text-slate-300 border border-cyan-500/20'
+          }`}
+        >
+          <Radio className="w-3.5 h-3.5" />
+          Live Voice, Maps &amp; Lyria AI
+        </button>
+        <button
           onClick={() => setActiveNavTab('concierge')}
-          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all flex items-center gap-1.5 ${
             activeNavTab === 'concierge'
               ? 'bg-gradient-to-r from-cyan-600 to-teal-600 text-white shadow-sm shadow-cyan-600/30 border border-cyan-400/40'
               : 'bg-[#061e27]/60 hover:bg-cyan-950/60 text-slate-300 border border-cyan-500/20'
@@ -554,6 +570,59 @@ export const TCMDashboard: React.FC = () => {
         {/* Left Interactive Laboratory */}
         <div className="flex-1 overflow-y-auto p-4 md:p-8 space-y-10 scrollbar-organic">
 
+          {/* MVP: HI WELCOME — FACE TEMPERATURE SCAN & DEMO ROADMAP */}
+          {(activeNavTab === 'all' || activeNavTab === 'mvp') && (
+            <section aria-label="MVP Temperature Face Scan">
+              <MvpFaceTempScan
+                onJumpToModule={(tab) => setActiveNavTab(tab)}
+                onScanComplete={(res: MvpTemperatureScanResult) => {
+                  setSyncedElement(res.activeElement || 'Wood');
+                  setSyncedOrgan(res.activeOrgan || 'Liver');
+                  setSyncedPulseId(res.recommendedPulseId || 'xian');
+                  setPatternData({
+                    syndrome: {
+                      name: res.constitutionalPattern,
+                      hypothesis: `${res.problemSummary} ${res.solutionSummary}`,
+                      metrics: [
+                        { label: 'Surface Temp', value: Math.round(res.estimatedTempF * 10) / 10, sub: '°F' },
+                        { label: 'Active Organ', value: 84, sub: res.activeOrgan },
+                      ],
+                    },
+                    wuxingInsights: [res.barrierLayerAudit, res.solutionSummary],
+                    regimen: {
+                      actions: res.outcomeChecklist.map((desc, idx) => ({
+                        id: `mvp-${idx}`,
+                        title: idx === 0 ? 'Hydration & Thermal Relief' : idx === 1 ? 'Meridian Acupoint Care' : 'The Rod T Nutrition',
+                        description: desc,
+                        emoji: idx === 0 ? '💧' : idx === 1 ? '🧘' : '🍵',
+                        element: res.activeElement || 'Wood',
+                      })),
+                    },
+                  });
+                  setMessages((prev) => [
+                    ...prev,
+                    {
+                      role: 'ai',
+                      text: `[MVP TEMPERATURE FACE SCAN COMPLETE — ${res.estimatedTempF.toFixed(1)}°F / ${res.estimatedTempC.toFixed(1)}°C]\n\n01. Problem: ${res.problemSummary}\nLayer 1 Barrier Audit: ${res.barrierLayerAudit}\n\n02. Solution: ${res.constitutionalPattern} (${res.activeOrgan} · ${res.activeElement})\n${res.solutionSummary}\n\n03. Outcome Regimen:\n${res.outcomeChecklist.map((c) => `- ${c}`).join('\n')}\nAcupoint: ${res.recommendedAcupoint} | The Rod T: ${res.rodTRecommendations.join(', ')}\n\nSafety Guardrail: ${res.safetyNote}`,
+                      sources: [{ uri: 'https://tcmwiki.com/', title: 'Aura Lens Thermal & Meridian Engine' }],
+                    },
+                  ]);
+                }}
+              />
+            </section>
+          )}
+
+          {/* AI CAPABILITIES HUB: LIVE VOICE, GOOGLE MAPS, LYRIA MUSIC & OMNI VIDEO */}
+          {(activeNavTab === 'all' || activeNavTab === 'ai-studio') && (
+            <section aria-label="Integrated Gemini AI Capabilities">
+              <AiCapabilitiesHub
+                activeElement={syncedElement}
+                activeSyndrome={patternData?.syndrome?.name || 'Balanced Qi'}
+                visualOptions={visualOptions}
+              />
+            </section>
+          )}
+
           {/* 0. DR. YU PRIVATE CONCIERGE (DUAL-LAYER OBSERVE -> UNDERSTAND -> ACT) */}
           {(activeNavTab === 'all' || activeNavTab === 'concierge') && (
             <section aria-label="Dr. Yu Private Concierge">
@@ -572,10 +641,15 @@ export const TCMDashboard: React.FC = () => {
             </section>
           )}
 
-          {/* 1. CENTERPIECE: MODERN TCM ORGAN DIAGNOSTICS (Inspired by reference image) */}
+          {/* 1. CENTERPIECE: MODERN TCM ORGAN & 12-MERIDIAN DIAGNOSTICS */}
           {(activeNavTab === 'all' || activeNavTab === 'diagnostics') && (
             <section aria-label="Modern TCM Organ Diagnostics">
-              <TCMVisualizer data={patternData} view={visualizerView} />
+              <TCMVisualizer
+                data={patternData}
+                view={visualizerView}
+                activeElementOverride={syncedElement}
+                activeOrganOverride={syncedOrgan}
+              />
             </section>
           )}
 
@@ -600,8 +674,10 @@ export const TCMDashboard: React.FC = () => {
           {/* 1C. 28 CLASSICAL PULSE WAVEFORM VISUALIZER & PALPATION (QIE ZHEN) */}
           {(activeNavTab === 'all' || activeNavTab === 'pulse' || activeNavTab === 'diagnostics') && (
             <section aria-label="Pulse Waveform Visualizer">
-              <PulseVisualizer 
+              <PulseVisualizer
+                selectedPulseId={syncedPulseId}
                 onSelectPulse={(p) => {
+                  setSyncedPulseId(p.id);
                   setMessages(prev => [...prev, {
                     role: 'ai',
                     text: `[PULSE PALPATION RECORDED]\n\nSelected Classical Pulse: ${p.name} (${p.chinese})\nDepth/Position: ${p.position} | Category: ${p.category}\nClinical Significance: ${p.clinicalSignificance}\n\nRadial arterial waveform synchronized into the clinical diagnostic dossier.`,

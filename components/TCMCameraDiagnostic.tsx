@@ -44,7 +44,7 @@ const SPECIMENS: Specimen[] = [
     name: 'Frequent Drinking & Stress Strain',
     type: 'drinking',
     description: 'Flushed malar region, micro-red capillaries on nose, and yellowing sclera indicating liver tension.',
-    imageUrl: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&q=80&w=400',
+    imageUrl: '/src/assets/images/specimen_liver_heat_1795298537407.jpg',
     features: ['Malar cheek redness', 'Telangiectasia near nose', 'Liver zone (glabella) furrow'],
     findings: {
       status: 'Liver Fire Flare-up due to dietary/alcohol damp-heat accumulation.',
@@ -61,7 +61,7 @@ const SPECIMENS: Specimen[] = [
     name: 'High-Fat / Fast Food Strain',
     type: 'fast_food',
     description: 'Swollen lower eyelids, greasiness along T-zone, and dull yellow skin tone from digestive dampness.',
-    imageUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=400',
+    imageUrl: '/src/assets/images/specimen_damp_heat_1795298538877.jpg',
     features: ['T-zone lipid accumulation', 'Infraorbital puffiness', 'Stomach heat blush'],
     findings: {
       status: 'Spleen-Stomach Damp-Heat retention resulting from processed greases.',
@@ -78,7 +78,7 @@ const SPECIMENS: Specimen[] = [
     name: 'Vegetable Deficiency & Sallow Qi',
     type: 'lack_veg',
     description: 'Pale, dry lips with lack of lustre, sallow complexion, and visible fatigue under ocular zones.',
-    imageUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=400',
+    imageUrl: '/src/assets/images/specimen_yin_deficiency_1795298538458.jpg',
     features: ['Pale lip vermillion border', 'Sallow cheek tone', 'Qi blood deficiency shadows'],
     findings: {
       status: 'Blood & Yin Deficiency due to insufficient chlorophyll & green micronutrient intake.',
@@ -95,7 +95,7 @@ const SPECIMENS: Specimen[] = [
     name: 'Harmonious Equilibrium (Target Specimen)',
     type: 'balanced',
     description: 'Radiant shen, moist lips, balanced peach undertones, and clear ocular sclera without stagnation.',
-    imageUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&q=80&w=400',
+    imageUrl: '/src/assets/images/specimen_balanced_shen_1795298538946.jpg',
     features: ['Vibrant Shen eye clarity', 'Equilibrated complexion', 'Supple hydration'],
     findings: {
       status: 'Yin-Yang Equilibrium with harmonious Zang-Fu Qi circulation.',

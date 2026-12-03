@@ -12,12 +12,8 @@
  * 5. Hybrid RAG (Retrieval-Augmented Generation) - Vector search + classical TCM knowledge grounding
  */
 
-import { GoogleGenAI } from "@google/genai";
 import { retrieveRelevantPoints } from "./tcmVectorCore";
 import { getTCMKnowledgeBase } from "./tcmAgent";
-
-// Initialize Gemini Client
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
 // ============================================================================
 // 1. MODEL CONTEXT PROTOCOL (MCP) IMPLEMENTATION

@@ -60,6 +60,7 @@ export const VoiceHealthJournal: React.FC<VoiceHealthJournalProps> = ({
   const [recordingSeconds, setRecordingTime] = useState(0);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [transcript, setTranscript] = useState('');
+  const [voiceError, setVoiceError] = useState<string | null>(null);
   
   const recognitionRef = useRef<any>(null);
 
@@ -97,8 +98,9 @@ export const VoiceHealthJournal: React.FC<VoiceHealthJournalProps> = ({
   }, []);
 
   const toggleRealtime = () => {
+    setVoiceError(null);
     if (!recognitionRef.current) {
-      alert("Real-time speech recognition is not supported in this browser. Please use standard recording or type your symptoms.");
+      setVoiceError("Real-time speech recognition is not supported in this browser. Use standard recording or type your symptoms.");
       return;
     }
 
@@ -196,7 +198,7 @@ export const VoiceHealthJournal: React.FC<VoiceHealthJournalProps> = ({
       setIsRecording(true);
     } catch (err) {
       console.error("Error accessing microphone", err);
-      alert("Microphone permission required for audio streaming. You can also select presets or type directly.");
+      setVoiceError("Microphone permission is needed for recording. You can also choose a quick symptom preset below.");
     }
   };
 
@@ -307,6 +309,11 @@ export const VoiceHealthJournal: React.FC<VoiceHealthJournalProps> = ({
                 <Sparkles className="w-3 h-3 text-amber-400" />
                 TRANSCRIBING
               </span>
+            )}
+            {voiceError && (
+              <div className="p-2.5 rounded-xl bg-amber-950/60 border border-amber-500/40 text-xs text-amber-200">
+                {voiceError}
+              </div>
             )}
           </div>
 

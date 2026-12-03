@@ -243,7 +243,6 @@ export const PulseVisualizer: React.FC<PulseVisualizerProps> = ({
   const [activePosition, setActivePosition] = useState<'cun' | 'guan' | 'chi'>('guan');
   const [palpationDepth, setPalpationDepth] = useState<'superficial' | 'moderate' | 'deep'>('moderate');
   const [soundEnabled, setSoundEnabled] = useState(false);
-  const [timeOffset, setTimeOffset] = useState(0);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -294,7 +293,7 @@ export const PulseVisualizer: React.FC<PulseVisualizerProps> = ({
     }
   }, [soundEnabled, activePulse]);
 
-  // Real-time Canvas Waveform Animation Loop
+  // Real-time 60fps Canvas Waveform Animation Loop (pure canvas refs, zero React re-renders)
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -304,18 +303,49 @@ export const PulseVisualizer: React.FC<PulseVisualizerProps> = ({
     let animationFrameId: number;
     let localTime = 0;
 
+    const computeWaveY = (xPx: number, period: number, baselineY: number, amplitude: number) => {
+      const cycleProgress = ((xPx + localTime * 88) % period) / period;
+      let y = baselineY;
+
+      if (cycleProgress < 0.22) {
+        const t = cycleProgress / 0.22;
+        const pPeak = Math.sin(t * Math.PI);
+        const crest = activePulse.tension > 0.7 ? Math.pow(pPeak, 1.35) : pPeak;
+        y -= crest * amplitude * (1 + activePulse.tension * 0.32);
+      } else if (cycleProgress < 0.40) {
+        const t = (cycleProgress - 0.22) / 0.18;
+        const tPeak = Math.sin(t * Math.PI) * 0.46;
+        y -= tPeak * amplitude;
+      } else if (cycleProgress < 0.52) {
+        const t = (cycleProgress - 0.40) / 0.12;
+        const notchDip = Math.sin(t * Math.PI) * (0.25 * activePulse.dicroticDepth);
+        y += notchDip * amplitude;
+      } else if (cycleProgress < 0.75) {
+        const t = (cycleProgress - 0.52) / 0.23;
+        const dPeak = Math.sin(t * Math.PI) * (0.36 * activePulse.dicroticDepth);
+        y -= dPeak * amplitude;
+      } else {
+        const t = (cycleProgress - 0.75) / 0.25;
+        y -= (1 - t) * 0.05 * amplitude;
+      }
+
+      if (activePulse.smoothness < 0.5) {
+        const waveJitter = Math.sin((xPx + localTime * 220) * 0.35) * (1 - activePulse.smoothness) * 5;
+        y += waveJitter;
+      }
+      return { y, cycleProgress };
+    };
+
     const render = () => {
-      localTime += 0.04;
-      setTimeOffset(localTime);
+      localTime += 0.032;
 
       const w = canvas.width;
       const h = canvas.height;
 
-      // Clear with dark glass background
       ctx.fillStyle = '#020b0f';
       ctx.fillRect(0, 0, w, h);
 
-      // Draw Oscilloscope Grid
+      // Oscilloscope Grid
       ctx.strokeStyle = 'rgba(6, 182, 212, 0.08)';
       ctx.lineWidth = 1;
       const gridSize = 24;
@@ -332,97 +362,76 @@ export const PulseVisualizer: React.FC<PulseVisualizerProps> = ({
         ctx.stroke();
       }
 
-      // Draw Center Baseline
-      ctx.strokeStyle = 'rgba(6, 182, 212, 0.2)';
+      // Baseline
+      const baselineY = h * 0.58;
+      ctx.strokeStyle = 'rgba(6, 182, 212, 0.22)';
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
-      ctx.moveTo(0, h / 2);
-      ctx.lineTo(w, h / 2);
+      ctx.moveTo(0, baselineY);
+      ctx.lineTo(w, baselineY);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Compute Waveform based on active pulse properties
-      const period = (60 / activePulse.bpm) * 70; // cycle length in pixels
-      const baselineY = h * 0.55;
-      const amplitude = (h * 0.35) * (palpationDepth === 'deep' ? 1.15 : palpationDepth === 'superficial' ? 0.8 : 1.0);
+      const period = (60 / activePulse.bpm) * 85;
+      const amplitude =
+        h *
+        0.34 *
+        (palpationDepth === 'deep' ? 1.15 : palpationDepth === 'superficial' ? 0.8 : 1.0);
 
-      // Begin drawing the pulse curve
+      // Subtle area fill under arterial waveform
+      ctx.beginPath();
+      ctx.moveTo(0, baselineY);
+      for (let x = 0; x < w; x++) {
+        const { y } = computeWaveY(x, period, baselineY, amplitude);
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(w, baselineY);
+      ctx.closePath();
+      const fillGrad = ctx.createLinearGradient(0, h * 0.15, 0, baselineY);
+      fillGrad.addColorStop(0, `${activePulse.color}30`);
+      fillGrad.addColorStop(1, 'rgba(2, 11, 15, 0)');
+      ctx.fillStyle = fillGrad;
+      ctx.fill();
+
+      // Primary glowing arterial trace
       ctx.beginPath();
       ctx.strokeStyle = activePulse.color;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2.6;
       ctx.shadowColor = activePulse.color;
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = 12;
 
       for (let x = 0; x < w; x++) {
-        // Normalized cycle position 0 to 1
-        const cycleProgress = ((x + localTime * 80) % period) / period;
-        
-        let y = baselineY;
-
-        // Arterial waveform morphology:
-        // P-wave (Percussion wave): systolic rise
-        // T-wave (Tidal wave): reflection peak
-        // D-wave (Dicrotic wave) after dicrotic notch
-        if (cycleProgress < 0.22) {
-          // Sharp Systolic P-Wave Rise & Fall
-          const t = cycleProgress / 0.22;
-          const pPeak = Math.sin(t * Math.PI);
-          // If wiry, crest is sharper and higher tension
-          const tensionFactor = activePulse.tension > 0.7 ? Math.pow(pPeak, 1.4) : pPeak;
-          y -= pPeak * amplitude * (1 + activePulse.tension * 0.3);
-        } else if (cycleProgress < 0.40) {
-          // Tidal Wave (T-wave reflection)
-          const t = (cycleProgress - 0.22) / 0.18;
-          const tPeak = Math.sin(t * Math.PI) * 0.45;
-          y -= tPeak * amplitude;
-        } else if (cycleProgress < 0.52) {
-          // Dicrotic Notch (Incisura)
-          const t = (cycleProgress - 0.40) / 0.12;
-          const notchDip = Math.sin(t * Math.PI) * (0.25 * activePulse.dicroticDepth);
-          y += notchDip * amplitude;
-        } else if (cycleProgress < 0.75) {
-          // Dicrotic Wave (Diastolic runoff)
-          const t = (cycleProgress - 0.52) / 0.23;
-          const dPeak = Math.sin(t * Math.PI) * (0.35 * activePulse.dicroticDepth);
-          y -= dPeak * amplitude;
-        } else {
-          // Diastolic Runoff to Baseline
-          const t = (cycleProgress - 0.75) / 0.25;
-          const runOff = (1 - t) * 0.05;
-          y -= runOff * amplitude;
-        }
-
-        // Add texture roughness if choppy (Se Mai)
-        if (activePulse.smoothness < 0.5) {
-          const jitter = (Math.random() - 0.5) * (1 - activePulse.smoothness) * 12;
-          y += jitter;
-        }
-
-        if (x === 0) {
-          ctx.moveTo(x, y);
-        } else {
-          ctx.lineTo(x, y);
-        }
+        const { y } = computeWaveY(x, period, baselineY, amplitude);
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
       }
       ctx.stroke();
-
-      // Reset shadow blur
       ctx.shadowBlur = 0;
 
-      // Draw Glowing Scanner Head
-      const scanX = (localTime * 80) % w;
-      const grad = ctx.createLinearGradient(scanX - 30, 0, scanX, 0);
+      // Glowing Scanner Head + Live Leading Beat Marker
+      const scanX = (localTime * 96) % w;
+      const scanSample = computeWaveY(scanX, period, baselineY, amplitude);
+      const grad = ctx.createLinearGradient(scanX - 40, 0, scanX, 0);
       grad.addColorStop(0, 'rgba(6, 182, 212, 0)');
-      grad.addColorStop(1, 'rgba(6, 182, 212, 0.25)');
+      grad.addColorStop(1, 'rgba(6, 182, 212, 0.22)');
       ctx.fillStyle = grad;
-      ctx.fillRect(scanX - 30, 0, 30, h);
+      ctx.fillRect(scanX - 40, 0, 40, h);
 
       ctx.strokeStyle = '#22d3ee';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.moveTo(scanX, 0);
       ctx.lineTo(scanX, h);
       ctx.stroke();
+
+      // Glowing tracer dot riding the arterial wave
+      ctx.beginPath();
+      ctx.arc(scanX, scanSample.y, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = activePulse.color;
+      ctx.shadowBlur = 12;
+      ctx.fill();
+      ctx.shadowBlur = 0;
 
       animationFrameId = requestAnimationFrame(render);
     };

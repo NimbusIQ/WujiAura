@@ -7,12 +7,12 @@
     "geolocation"
   ],
   "majorCapabilities": [
-    "Holographic Zang-Fu Organ Diagnostics",
+    "Holographic Zang-Fu Organ & 12-Meridian Diagnostics",
     "Five Elements Wu Xing Energy Telemetry",
     "Arterial Pulse Waveform & Tongue Thermography",
     "Precision Vector RAG (361 Acupuncture Points)",
     "Circadian Organ Clock Chronobiology",
-    "Dual-Grounded AI (Google Search + NotebookLM)",
+    "Dual-Grounded AI (Google Search, Google Maps & NotebookLM)",
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
   ]
 }
